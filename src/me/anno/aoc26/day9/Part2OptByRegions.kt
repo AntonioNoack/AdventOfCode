@@ -76,36 +76,40 @@ fun solveRemainingTracesV2(field: List<String>, ids: IntArray): List<String> {
 
 fun findRegionsOfConnectedDots(field: List<String>): IntArray {
     val sx = field[0].length
-    val ids = IntArray(field.size * sx)
+    val sy = field.size
+    val colors = IntArray(sx * sy)
 
     // starting from X, discover all nearby cells
 
     var color = 1
     var sum = 0
+
     fun markCells(x: Int, y: Int) {
-        if (getSymbolS(field, x, y) != '.') return
-        if (ids[x + y * sx] == color) return
-        ids[x + y * sx] = color
+        if (field[y][x] != '.') return
+
+        val cellId = x + y * sx
+        if (colors[cellId] == color) return
+        check(colors[cellId] == 0)
+        colors[cellId] = color
         sum++
 
-        markCells(x + 1, y)
-        markCells(x - 1, y)
-        markCells(x, y + 1)
-        markCells(x, y - 1)
+        if (x + 1 < sx) markCells(x + 1, y)
+        if (x > 0) markCells(x - 1, y)
+        if (y + 1 < sy) markCells(x, y + 1)
+        if (y > 0) markCells(x, y - 1)
     }
 
     for (y in field.indices) {
         val line = field[y]
         for (x in line.indices) {
-            if (line[x] == '.' && ids[x + y * sx] == 0) {
+            if (line[x] == '.' && colors[x + y * sx] == 0) {
                 markCells(x, y)
-                println("Color[$color]: $sum")
                 color++
                 sum = 0
             }
         }
     }
-    return ids
+    return colors
 }
 
 

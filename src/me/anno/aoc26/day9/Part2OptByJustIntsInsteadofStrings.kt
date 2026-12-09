@@ -267,15 +267,21 @@ fun getSolutionOptions2(
         canBeDash = false
     }
 
-    return canBeL.toInt(L) + canBeF.toInt(F) +
-            canBe7.toInt(SEVEN) + canBeJ.toInt(J) +
-            canBePipe.toInt(PIPE) + canBeDash.toInt(DASH)
+    return canBeL.toInt(L_MASK) + canBeF.toInt(F_MASK) +
+            canBe7.toInt(S_MASK) + canBeJ.toInt(J_MASK) +
+            canBePipe.toInt(PIPE_MASK) + canBeDash.toInt(DASH_MASK)
 }
 
-const val PIPE = 1
-const val DASH = 2
-const val L = 4
-const val F = 8
-const val SEVEN = 16
-const val J = 32
+const val PIPE = 0
+const val DASH = 1
+const val L = 2
+const val F = 3
+const val S = 4
+const val J = 5
+const val PIPE_MASK = 1 shl PIPE
+const val DASH_MASK = 1 shl DASH
+const val L_MASK = 1 shl L
+const val F_MASK = 1 shl F
+const val S_MASK = 1 shl S
+const val J_MASK = 1 shl J
 val options1 = "|-LF7J"

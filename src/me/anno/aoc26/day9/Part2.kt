@@ -12,137 +12,13 @@ import me.anno.utils.Vector2i
 // create a mask of what is pre-defined,
 //  and cache all predefined sequences -> no improvement :/
 
-val directions = listOf(
-    Vector2i(-1, 0),
-    Vector2i(+1, 0),
-    Vector2i(0, -1),
-    Vector2i(0, +1),
-)
-
-fun findDir(dx: Int, dy: Int): Int {
-    return when {
-        dx == -1 -> 0
-        dx == 1 -> 1
-        dy == -1 -> 2
-        dy == 1 -> 3
-        else -> error("Invalid direction")
-    }
-}
-
-class PredefinedCache(val field: List<CharArray>) {
-
-    val sx = field[0].size
-    val sy = field.size
-
-    val isPredefined = BooleanArray(sx * sy)
-    val lookup = IntArray(sx * sy * 4)
-
-    init {
-        lookup.fill(-1)
-        for (y in field.indices) {
-            val line = field[y]
-            for (x in line.indices) {
-                isPredefined[x + y * sx] = line[x] != '.'
-            }
-        }
-    }
-
-    fun isPredefined(x: Int, y: Int): Boolean = isPredefined[x + sx * y]
-    fun jumpTo(x: Int, y: Int, dir: Int): Int {
-
-        val lookupIdx = (x + y * sx) * 4 + dir
-        val value = lookup[lookupIdx]
-        if (value != -1) return value
-
-        // find next position, which is unsolved,
-        //  then try all valid combinations,
-
-        // walk along the route:
-        //  we have the best chances for solving it,
-        //  and we can easily check if we found a single cycle,
-        //  because if not, there is '.' left
-
-        var x = x
-        var y = y
-        var dx = directions[dir].x
-        var dy = directions[dir].y
-
-        fun goRight() {
-            check(dx != -1)
-            dx = 1; dy = 0
-            x++
-        }
-
-        fun goLeft() {
-            check(dx != 1)
-            dx = -1; dy = 0
-            x--
-        }
-
-        fun goUp() {
-            check(dy != 1)
-            dy = -1; dx = 0
-            y--
-        }
-
-        fun goDown() {
-            check(dy != -1)
-            dy = 1; dx = 0
-            y++
-        }
-
-        var len = 0
-        while (true) {
-
-            len++
-            if (!isPredefined(x, y)) {
-                val value = y.shl(16) + x.shl(2) + findDir(dx, dy)
-                lookup[lookupIdx] = value
-                if (false) println("Lookup[$x,$y,$dir] = $value, len: $len")
-                return value
-            }
-
-            when (field[y][x]) {
-                'F' -> when {
-                    dy == -1 -> goRight()
-                    dx == -1 -> goDown()
-                    else -> error("Cannot enter F by $dx,$dy")
-                }
-                'L' -> when {
-                    dy == 1 -> goRight()
-                    dx == -1 -> goUp()
-                    else -> error("Cannot enter L by $dx,$dy")
-                }
-                '7' -> when {
-                    dy == -1 -> goLeft()
-                    dx == 1 -> goDown()
-                    else -> error("Cannot enter 7 by $dx,$dy")
-                }
-                'J' -> when {
-                    dy == 1 -> goLeft()
-                    dx == 1 -> goUp()
-                    else -> error("Cannot enter J by $dx,$dy")
-                }
-                '|' -> when (dy) {
-                    +1 -> goDown()
-                    -1 -> goUp()
-                    else -> error("Cannot enter | by $dx,$dy")
-                }
-                '-' -> when (dx) {
-                    +1 -> goRight()
-                    -1 -> goLeft()
-                    else -> error("Cannot enter - by $dx,$dy")
-                }
-                else -> error("Unknown block ${field[y][x]}")
-            }
-        }
-    }
-}
 
 fun main() {
-    val field = readLines(26, 9, "data.txt")
+    val field = readLines(26, 9, "intermediate.txt")
     val deduced = deduceTraces(field)
     println(fieldToStrS(deduced))
+
+    // val deduced2 = deduceTraces2(deduced)
 
     val solved = solveRemainingTracesV2(deduced)
     println(fieldToStrS(solved))
@@ -159,7 +35,7 @@ fun solveRemainingTracesV2(field: List<String>): List<String> {
         if (x == -1) continue
 
         // pretend we went up -> next is right
-        check(solveRemainingTracesV2(field, x, y, 0, -1, depth = 0, predefinedCache)) {
+        check(solveRemainingTracesV2(field, x, y, UP, depth = 0, predefinedCache)) {
             "No solution was found :/"
         }
         return field.map { String(it) }
@@ -242,9 +118,31 @@ var core = 0L
 var iter = 0
 var lastTime = System.nanoTime()
 
+const val LEFT = 0
+const val RIGHT = 1
+const val UP = 2
+const val DOWN = 3
+
+val directions = listOf(
+    Vector2i(-1, 0),
+    Vector2i(+1, 0),
+    Vector2i(0, -1),
+    Vector2i(0, +1),
+)
+
+fun findDir(dx: Int, dy: Int): Int {
+    return when {
+        dx == -1 -> 0
+        dx == 1 -> 1
+        dy == -1 -> 2
+        dy == 1 -> 3
+        else -> error("Invalid direction")
+    }
+}
+
 fun solveRemainingTracesV2(
     field: List<CharArray>,
-    x0: Int, y0: Int, dx0: Int, dy0: Int, // dx/dy = which direction we took last
+    x0: Int, y0: Int, dir0: Int, // dx/dy = which direction we took last
     depth: Int, predefinedCache: PredefinedCache
 ): Boolean {
 
@@ -258,38 +156,9 @@ fun solveRemainingTracesV2(
 
     var x = x0
     var y = y0
-    var dx = dx0
-    var dy = dy0
+    var dir = dir0
 
     val writtenFields0 = writtenFields.size
-
-    fun goRight() {
-        check(dx != -1)
-        dx = 1; dy = 0
-        x++
-        // println("$x,$y by right")
-    }
-
-    fun goLeft() {
-        check(dx != 1)
-        dx = -1; dy = 0
-        x--
-        // println("$x,$y by left")
-    }
-
-    fun goUp() {
-        check(dy != 1)
-        dy = -1; dx = 0
-        y--
-        // println("$x,$y by up")
-    }
-
-    fun goDown() {
-        check(dy != -1)
-        dy = 1; dx = 0
-        y++
-        // println("$x,$y by down")
-    }
 
     //val backup = field.map { String(it) }
 
@@ -309,7 +178,7 @@ fun solveRemainingTracesV2(
 
     if (false) {
         println()
-        println("[$depth] Checking $x,$y,$dx,$dy, ${field[y][x]}${fieldToStrC(field)}")
+        println("[$depth] Checking $x,$y,$dir, ${field[y][x]}${fieldToStrC(field)}")
         println()
     }
 
@@ -339,16 +208,14 @@ fun solveRemainingTracesV2(
 
         // cache was a nice idea, but it does not improve depth :/
         if (predefinedCache.isPredefined(x, y)) {
-            val xzd = predefinedCache.jumpTo(x, y, findDir(dx, dy))
-            val dir = directions[xzd.and(3)]
-            dx = dir.x
-            dy = dir.y
+            val xzd = predefinedCache.jumpTo(x, y, dir)
+            dir = xzd.and(3)
             x = xzd.shr(2).and(0x3fff)
             y = xzd.shr(16)
             continue
         }
 
-        when (field[y][x]) {
+        val nextDir = when (val c = field[y][x]) {
             '.' -> {
 
                 val isLeftConnecting = isConnecting(getSymbolC(field, x - 1, y), leftPattern)
@@ -378,7 +245,7 @@ fun solveRemainingTracesV2(
                     )
                     if (false) validateField(field)
                     if (solveRemainingTracesV2(
-                            field, x, y, dx, dy,
+                            field, x, y, dir,
                             depth = depth + 1, predefinedCache
                         )
                     ) {
@@ -392,42 +259,35 @@ fun solveRemainingTracesV2(
                 if (false) validateField(field)
                 writtenFields.add(x, y)
                 if (false) println("added ($x,$y,${field[y][x]})")
-                // continue loop
+                continue
             }
-            'F' -> when {
-                dy == -1 -> goRight()
-                dx == -1 -> goDown()
-                else -> error("Cannot enter F by $dx,$dy")
+            else -> {
+                val i = options1.indexOf(c)
+                nextLookup[i * 4 + dir]
             }
-            'L' -> when {
-                dy == 1 -> goRight()
-                dx == -1 -> goUp()
-                else -> error("Cannot enter L by $dx,$dy")
-            }
-            '7' -> when {
-                dy == -1 -> goLeft()
-                dx == 1 -> goDown()
-                else -> error("Cannot enter 7 by $dx,$dy")
-            }
-            'J' -> when {
-                dy == 1 -> goLeft()
-                dx == 1 -> goUp()
-                else -> error("Cannot enter J by $dx,$dy")
-            }
-            '|' -> when (dy) {
-                +1 -> goDown()
-                -1 -> goUp()
-                else -> error("Cannot enter | by $dx,$dy")
-            }
-            '-' -> when (dx) {
-                +1 -> goRight()
-                -1 -> goLeft()
-                else -> error("Cannot enter - by $dx,$dy")
-            }
-            '#' -> error("Cannot walk into blockage")
-            else -> error("Unknown block ${field[y][x]}")
         }
+
+        dir = nextDir
+        val dirI = directions[dir]
+        x += dirI.x
+        y += dirI.y
     }
+}
+
+val nextLookup = IntArray(6 * 4).apply {
+    fill(-1)
+    this[F * 4 + UP] = RIGHT
+    this[F * 4 + LEFT] = DOWN
+    this[L * 4 + DOWN] = RIGHT
+    this[L * 4 + LEFT] = UP
+    this[S * 4 + UP] = LEFT
+    this[S * 4 + RIGHT] = DOWN
+    this[J * 4 + DOWN] = LEFT
+    this[J * 4 + RIGHT] = UP
+    this[PIPE * 4 + UP] = UP
+    this[PIPE * 4 + DOWN] = DOWN
+    this[DASH * 4 + LEFT] = LEFT
+    this[DASH * 4 + RIGHT] = RIGHT
 }
 
 fun getSolutionOptions(
